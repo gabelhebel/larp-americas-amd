@@ -4,6 +4,7 @@
 # Personal, written at runtime
 /game-folder.txt
 /spielordner.txt
+/logs/
 settings.ini
 
 # Editors and OS

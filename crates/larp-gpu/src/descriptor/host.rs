@@ -1273,6 +1273,17 @@ impl HostHeap {
         let mut guard = self.next.lock().unwrap_or_else(|e| e.into_inner());
         let end = (at + n).min(self.dynamic) as usize;
         if let Some(slots) = guard.1.get_mut(at as usize..end) {
+            // The list's submission has run and what its slots show is let
+            // go now, but a program may still reach a slot no list names (an
+            // index past its table's list, a number read as a slot): a slot
+            // left showing a destroyed resource is a page fault of the card.
+            // Null while still taken, so no new taker's view is overwritten
+            // (`crate::descriptor::stage`'s `Staged` does the same).
+            for (k, taken) in slots.iter().enumerate() {
+                if *taken {
+                    null_view(self.cpu(self.dynamic_base + at + k as u32));
+                }
+            }
             let given = slots.iter().filter(|taken| **taken).count() as u32;
             self.free.fetch_add(given, std::sync::atomic::Ordering::Relaxed);
             self.too_long.store(u32::MAX, std::sync::atomic::Ordering::Relaxed);

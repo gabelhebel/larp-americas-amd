@@ -162,6 +162,10 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
   below 4K (lay the interface out at 4K and scale it down) and enlarges the memory area of the screen
   targets to match. No start option needed: just choose the resolution in `settings.ini` (or F10).
   The log then shows `interface output 1920x1080: laid out at 3840x2160 and scaled`.
+- **No more GPU crash after longer play** (`device removed`, 0x887A0006, after 10 to 35 minutes).
+  Free slots in the descriptor heap still pointed at textures that had already been destroyed. When a
+  shader read there with a bad index, the GPU touched freed memory (harmless on the console). larp now
+  clears such slots before handing them out again.
 
 ## If something does not work
 
@@ -179,6 +183,7 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
 | `none compiled for this host's view heap` | Build again, which creates `views-2097152`. |
 | World very dark | Check that the log shows `folder read ... views-2097152`. |
 | Stutters while playing | New pipelines are being built. Gets less with every start. |
+| The game crashes (`device removed`) | Use `Start-Diagnostics.cmd` and play until the crash: it turns on the GPU breadcrumbs (DRED) and writes the whole log to `logs\`. The log shows which draw call was stuck. |
 
 The shader and pipeline cache is under `%LOCALAPPDATA%\larp\cache`. Deleting it is fine; everything
 is compiled again then (and the first start takes long again).

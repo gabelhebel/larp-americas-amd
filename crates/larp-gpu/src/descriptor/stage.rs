@@ -268,6 +268,16 @@ unsafe impl Sync for Staged {}
 impl Drop for Staged {
     fn drop(&mut self) {
         if let Some(heap) = heap() {
+            // No list names the slot now (the order of lists), but a program
+            // may still reach it: a table index the title computes past its
+            // table's list reads the words beyond it, of other lists or left
+            // in the scratch chunk from before, and a number read as a slot
+            // only stops at the heap's end. The console reads junk there; a
+            // host slot left showing this resource, which is destroyed once
+            // the running submissions are done, is a page fault of the card
+            // (a removed device). So the slot shows nothing from now on,
+            // written before another taker can have it.
+            super::host::null_view(cpu(heap, self.slot));
             heap.free.lock().unwrap_or_else(|e| e.into_inner()).push(self.slot);
         }
         // A running submission may still read it.
@@ -454,6 +464,8 @@ impl Drop for Ended {
         {
             for &slot in &slots {
                 heap.framed[slot as usize].store(std::ptr::null_mut(), Relaxed);
+                // As a staged view's slot ([`Staged`]'s drop): null before it goes back.
+                super::host::null_view(cpu(heap, slot));
             }
             heap.free.lock().unwrap_or_else(|e| e.into_inner()).extend(slots);
         }
