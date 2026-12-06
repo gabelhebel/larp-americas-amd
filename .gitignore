@@ -1,0 +1,14 @@
+# Build output (Build.cmd)
+/target/
+
+# Personal, written at runtime
+/game-folder.txt
+/spielordner.txt
+settings.ini
+
+# Editors and OS
+.vs/
+.vscode/
+*.swp
+Thumbs.db
+desktop.ini
