@@ -9093,6 +9093,13 @@ impl Host {
     /// command in a diagnostics build, the program in one without; or, in
     /// lists that never started, the pipelines they bind).
     fn removal_data(&self, runs: &[&HostList]) -> String {
+        let dumped = crate::slotlog::dump();
+        let mut text = self.removal_dred(runs);
+        text.push_str(&dumped);
+        text
+    }
+
+    fn removal_dred(&self, runs: &[&HostList]) -> String {
         let Ok(dred) = self.device.cast::<ID3D12DeviceRemovedExtendedData1>() else {
             // vkd3d-proton has only the settings, as stubs: no data.
             return if dred_on() { "; no device-removed data from this D3D12".to_owned() } else { String::new() };

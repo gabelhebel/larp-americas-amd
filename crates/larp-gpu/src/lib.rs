@@ -44,6 +44,7 @@ mod bufobj;
 pub mod slotfree;
 /// Diagnostics: what each host descriptor shows, and those that show a destroyed object.
 mod shows;
+mod slotlog;
 /// Diagnostics: the slots a material's texture-index table names, by what each names.
 #[cfg(feature = "diagnostics")]
 pub mod tableslots;

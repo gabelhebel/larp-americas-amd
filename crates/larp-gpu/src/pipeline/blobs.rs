@@ -223,9 +223,47 @@ fn label_now() -> String {
 /// A creation of this thread, listed in [`CALLS`] until dropped.
 struct Call(u32, u64, #[allow(dead_code)] larp_tracy::Zone);
 
+thread_local! {
+    /// The creation this thread is in now (what, pipeline, its shaders), for [`on_fault`].
+    static IN_CALL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A fault on a thread inside a pipeline creation (the driver's compiler, `amdxc64.dll`,
+/// has ended the process so): which pipeline it was compiling, to the console and to
+/// `logs\pipeline-crash.txt` beside the project, so the program can be found and compiled
+/// alone. Only says; the exception goes on to the other handlers.
+unsafe extern "system" fn on_fault(info: *mut windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    const ACCESS_VIOLATION: i32 = 0xC000_0005_u32 as i32;
+    const CONTINUE_SEARCH: i32 = 0;
+    // SAFETY: the system passes valid exception pointers.
+    let code = unsafe { (*(*info).ExceptionRecord).ExceptionCode };
+    if code != ACCESS_VIOLATION {
+        return CONTINUE_SEARCH;
+    }
+    let what = IN_CALL.try_with(|c| c.try_borrow().ok().and_then(|c| c.clone())).ok().flatten();
+    if let Some(what) = what {
+        eprintln!("larp: fault inside a pipeline creation: {what}");
+        let dir = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).map(|p| p.to_path_buf()))
+            .filter(|p| p.join("Cargo.toml").exists())
+            .unwrap_or_else(|| std::path::PathBuf::from("."))
+            .join("logs");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("pipeline-crash.txt"), format!("{what}\n"));
+    }
+    CONTINUE_SEARCH
+}
+
 fn call(what: &'static str, name: &str) -> Call {
+    static HANDLER: std::sync::Once = std::sync::Once::new();
+    // SAFETY: a handler that only reads this thread's own state and writes a file.
+    HANDLER.call_once(|| unsafe {
+        windows_sys::Win32::System::Diagnostics::Debug::AddVectoredExceptionHandler(0, Some(on_fault));
+    });
     let (thread, since) = (crate::host::thread_id(), crate::host::now_us());
     let label = LABEL.with(|l| l.borrow().clone());
+    let _ = IN_CALL.try_with(|c| *c.borrow_mut() = Some(format!("{what} {name} {label}")));
     let zone = larp_tracy::Zone::at(match what {
         "load" => larp_tracy::location!("pipeline: load"),
         _ => larp_tracy::location!("pipeline: create"),
@@ -240,6 +278,7 @@ fn call(what: &'static str, name: &str) -> Call {
 
 impl Drop for Call {
     fn drop(&mut self) {
+        let _ = IN_CALL.try_with(|c| *c.borrow_mut() = None);
         CALLS
             .lock()
             .unwrap_or_else(|e| e.into_inner())

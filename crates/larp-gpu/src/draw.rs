@@ -1819,6 +1819,37 @@ fn root_srv_at(sent: &mut Sent, list: &HostList, gpu: Option<u64>, param: u32, c
     true
 }
 
+/// Binds the buffer of zeros (`crate::shadow::zeros`, 64 KiB: a constant
+/// view's most) as the root SRV or constant view (`kind`) at `param`: what a
+/// null view reads, for a root view with nothing to bind. False if there is
+/// no such buffer.
+fn root_zeros_at(sent: &mut Sent, list: &HostList, kind: Arg, param: u32, compute: bool) -> bool {
+    let Some(gpu) = crate::shadow::zeros() else {
+        return false;
+    };
+    // SAFETY: an open list; the buffer of zeros lives as long as the process.
+    unsafe { sent.set(list, compute, param, kind, gpu) };
+    true
+}
+
+/// A root constant view whose bytes have no host copy was bound as zeros
+/// ([`root_zeros_at`]): counted, and said once per shader (the first 32).
+fn cbv_unfound(hash: &str, address: u64) {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let n = COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if said.len() < 32 && !said.iter().any(|h| h == hash) {
+        said.push(hash.to_owned());
+        tracing::warn!(
+            hash,
+            address = format_args!("{address:#x}"),
+            so_far = n,
+            "root constant view: no host copy of its bytes, bound as zeros (said once per shader)"
+        );
+    }
+}
+
 /// A kind of root argument a bind sends a host list ([`Sent`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -3091,7 +3122,13 @@ impl State {
                             // SAFETY: an open list; the table lives as long
                             // as the heap the list holds.
                             Some(gpu) => unsafe { self.sent.set(list, compute, param, Arg::Srv, gpu) },
-                            None => once!("view heap: a shader picks buffers from one that is not set"),
+                            None => {
+                                once!("view heap: a shader picks buffers from one that is not set");
+                                // Not left unset (undefined): the zeros a null view reads.
+                                if !root_zeros_at(&mut self.sent, list, Arg::Srv, param, compute) {
+                                    return false;
+                                }
+                            }
                         }
                         continue;
                     }
@@ -3102,7 +3139,13 @@ impl State {
                         match self.view_shifts(list) {
                             // SAFETY: an open list; the list holds the table.
                             Some(gpu) => unsafe { self.sent.set(list, compute, param, Arg::Srv, gpu) },
-                            None => once!("view heap: a shader reads buffers through one that is not set"),
+                            None => {
+                                once!("view heap: a shader reads buffers through one that is not set");
+                                // Not left unset (undefined): the zeros a null view reads.
+                                if !root_zeros_at(&mut self.sent, list, Arg::Srv, param, compute) {
+                                    return false;
+                                }
+                            }
                         }
                         continue;
                     }
@@ -3110,7 +3153,8 @@ impl State {
                     else {
                         once!(slot, "root view: a shader reads one the title did not set");
                         // A root view left unset is undefined: zeros.
-                        if srv && !root_srv_at(&mut self.sent, list, None, param, compute) {
+                        let kind = if srv { Arg::Srv } else { Arg::Cbv };
+                        if !root_zeros_at(&mut self.sent, list, kind, param, compute) {
                             return false;
                         }
                         continue;
@@ -3134,6 +3178,16 @@ impl State {
                         .map(|(_, _, gpu, _)| gpu)
                         .filter(|gpu| gpu % 256 == 0);
                     let Some(gpu) = block.or_else(|| root_view(list, &mut self.memo, address, size)) else {
+                        // No host copy of the view's bytes (or no scratch
+                        // memory for an unaligned one): the zeros a null view
+                        // reads. Left unset, the parameter would hold what an
+                        // earlier root signature left in its user data, which
+                        // the shader reads as an address (AMD: device removed
+                        // by a page fault at such a stale address).
+                        cbv_unfound(&stage.shader.hash, address);
+                        if !root_zeros_at(&mut self.sent, list, Arg::Cbv, param, compute) {
+                            return false;
+                        }
                         continue;
                     };
                     // SAFETY: an open list; the address is in live memory.

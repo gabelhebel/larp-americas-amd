@@ -48,6 +48,9 @@ use super::{
 };
 use crate::emit::shader::{ROOT_CBV_SPACE, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES};
 
+/// The opcode of `dx.op.waveReadLaneFirst` ([`Module::own_measure_handles`]).
+const WAVE_READ_LANE_FIRST: u32 = 118;
+
 /// Dead-code elimination.
 pub const DEAD: u32 = 1;
 /// Constants folded, identities removed.
@@ -249,22 +252,38 @@ impl Module {
     }
 
     /// Gives each `getDimensions` of a heap view that the program also reads, writes or
-    /// samples through the same handle a handle of its own: the view made again from the
-    /// same heap index just before the measure, marked non-uniform. Not a clean-up pass: it
-    /// runs whatever `LARP_SHADER_OPT` says, and after the passes (which would make the two
-    /// handles one again).
+    /// samples through the same handle a handle of its own, made just before the measure.
+    /// Not a clean-up pass: it runs whatever `LARP_SHADER_OPT` says, and after the passes
+    /// (which would make the two handles one again).
     ///
     /// AMD's D3D12 compiler (`amdxc64.dll` 32.0.32029, RX 9070 XT) faults on a program
     /// where one handle is both measured and read: it reads address 8 at
-    /// `amdxc64.dll+0x861b9f` inside `CreateComputePipelineState`, and the process ends.
-    /// The translation makes that shape where the console code reads the record count of a
-    /// raw view's descriptor and then reads the view at an offset made from it (the last
-    /// element of a list). A second handle of the same index alone does not help: the
-    /// driver's compiler merges equal handles. Marked non-uniform, it is not merged, and the
-    /// program compiles. The values are the same (the descriptor at the same index), and
-    /// the reads keep their handle; the measure alone is made as one of a non-uniform index,
-    /// a few scalar instructions once per measure.
-    pub(crate) fn own_measure_handles(&mut self) {
+    /// `amdxc64.dll+0x861b9f` inside `CreateComputePipelineState`, and the process ends
+    /// (compute programs 878933b499cfa14d, a567b9ef845fb680, c1eee35dbc50a9ef and
+    /// f16876929fa64f9f). The translation makes that shape where the console code reads the
+    /// record count of a raw view's descriptor and then reads the view at an offset made from
+    /// it (the last element of a list). A second handle of the same index alone does not help:
+    /// the driver's compiler merges equal handles.
+    ///
+    /// The measure's handle is made of the index as the measure's block's first lane holds
+    /// it (`waveReadLaneFirst`), uniform: a value the driver does not know to be the read's
+    /// index, so the handles stay two, and taken where the measure runs, with its lanes on
+    /// (the index of a handle that crosses blocks is taken wrongly elsewhere,
+    /// [`Self::handles_across_blocks_non_uniform`]). The index is the read's, the same in
+    /// every lane: a uniform one, or one of `crossed`, the handles that pass marked (their
+    /// mark only says where the index is taken). An index that differs between lanes gives
+    /// the measure a non-uniform handle of the same index, as the read's.
+    ///
+    /// Made of the same index and marked non-uniform, as this was first, the measure's
+    /// handle of a marked one is the read's again, and with any non-uniform measure's handle
+    /// beside a marked handle the driver faults as well: `amdxc64.dll+0xe8f875`, a write at
+    /// 0x2000000c, in 35 pixel programs such as 2179b233c9a18047, in `CreatePipelineState`
+    /// while the listed pipelines were made at a start. The values are the same (the
+    /// descriptor at the same index); the measure costs a few scalar instructions.
+    ///
+    /// Returns whether it made a measure's handle with `waveReadLaneFirst` (a wave operation
+    /// the program's flags then declare).
+    pub(crate) fn own_measure_handles(&mut self, crossed: &std::collections::HashSet<u32>) -> bool {
         let name = |m: &Self, f: u32| {
             let n = m.funcs[f as usize].name.as_str();
             n.strip_prefix("dx.op.").unwrap_or(n).to_owned()
@@ -291,6 +310,7 @@ impl Module {
             }
         }
         let non_uniform = self.bool(true);
+        let mut wave_ops = false;
         for b in 0..self.blocks.len() {
             let mut k = 0;
             while k < self.blocks[b].body.len() {
@@ -325,7 +345,22 @@ impl Module {
                 {
                     continue;
                 }
-                c_args[3] = non_uniform;
+                // The measure's handle: of a uniform index (one the marks of
+                // `handles_across_blocks_non_uniform` made non-uniform included), uniform and of
+                // the index taken from the first lane in the measure's block; of an index that
+                // differs between lanes, non-uniform as the read's.
+                let mut fresh = Vec::new();
+                if c_args[3] != non_uniform || crossed.contains(&c) {
+                    let i32t = self.int(32);
+                    let rfl = self.dx_func("waveReadLaneFirst.i32", Attr::NoUnwind, i32t, &[i32t]);
+                    let code = self.i32(WAVE_READ_LANE_FIRST);
+                    let first = self.insts.len() as u32;
+                    self.insts.push(super::Inst { ty: i32t, op: Op::Call(rfl, vec![code, c_args[1]]) });
+                    c_args[1] = V::Inst(first);
+                    fresh.push(first);
+                    c_args[3] = self.bool(false);
+                    wave_ops = true;
+                }
                 let new_c = self.insts.len() as u32;
                 self.insts.push(super::Inst {
                     ty: self.insts[c as usize].ty,
@@ -341,10 +376,96 @@ impl Module {
                     args[1] = V::Inst(new_a);
                 }
                 // Before the measure, which stays at the index after them.
-                self.blocks[b].body.splice(k - 1..k - 1, [new_c, new_a]);
-                k += 2;
+                fresh.extend([new_c, new_a]);
+                let at = k - 1;
+                k += fresh.len();
+                self.blocks[b].body.splice(at..at, fresh);
             }
         }
+        wave_ops
+    }
+
+    /// Marks non-uniform each heap handle whose index comes from another block, or that a
+    /// block other than its own reads through: a handle that crosses blocks. Not a clean-up
+    /// pass: it runs whatever `LARP_SHADER_OPT` says, after the passes (which make one handle
+    /// and one read of a list's slot serve every block below them, [`REUSE`], [`FIXED`]).
+    ///
+    /// AMD's D3D12 compiler (`amdxc64.dll`, driver 26.11.2, RX 9070 XT) reads such a uniform
+    /// index wrongly where its first block lies inside a branch some lanes skip: it keeps the
+    /// index in a vector register written by the lanes of that branch only and takes the
+    /// first lane's after the branch has joined, with every lane on again. A lane that
+    /// skipped the branch holds whatever the register held before, and a draw whose first
+    /// lane is such a lane reads its view from that slot, or past the heap (pixel shader
+    /// 35dff73759428365: `v_mov_b32 v107, s21` under the branch's lanes,
+    /// `v_readfirstlane_b32 s0, v107` behind the join; the device was removed by a page
+    /// fault in the 4 GiB window of the heaps, or at an address a texture's descriptor read
+    /// as a buffer's names). Marked non-uniform, the index is taken where the view is used,
+    /// with the lanes that use it on. Where the compiler holds the index in a scalar register
+    /// (as it does unless a join comes between) the mark costs nothing.
+    ///
+    /// Returns the handles it marked (for [`Self::own_measure_handles`]).
+    pub(crate) fn handles_across_blocks_non_uniform(&mut self) -> std::collections::HashSet<u32> {
+        let name = |m: &Self, f: u32| {
+            let n = m.funcs[f as usize].name.as_str();
+            n.strip_prefix("dx.op.").unwrap_or(n).to_owned()
+        };
+        let none = usize::MAX;
+        let mut block_of = vec![none; self.insts.len()];
+        for (b, blk) in self.blocks.iter().enumerate() {
+            for &i in blk.phis.iter().chain(&blk.body) {
+                block_of[i as usize] = b;
+            }
+        }
+        // Per instruction: the blocks that read it (a phi reads in the block its value comes
+        // from, which is not the phi's: counted as the phi's, which is another block either
+        // way for a handle, and a handle is never a phi's).
+        let mut read_in: HashMap<u32, Vec<usize>> = HashMap::new();
+        for (b, blk) in self.blocks.iter().enumerate() {
+            for &i in blk.phis.iter().chain(&blk.body) {
+                for_each_operand(&self.insts[i as usize].op, |v| {
+                    if let V::Inst(j) = v {
+                        read_in.entry(j).or_default().push(b);
+                    }
+                });
+            }
+            if let Some(Term::CondBr(V::Inst(j), ..)) = blk.term {
+                read_in.entry(j).or_default().push(b);
+            }
+        }
+        let uniform = self.bool(false);
+        let non_uniform = self.bool(true);
+        let mut marked = Vec::new();
+        for (b, blk) in self.blocks.iter().enumerate() {
+            for &c in &blk.body {
+                // (opcode, index, sampler heap, non-uniform index)
+                let Op::Call(f, args) = &self.insts[c as usize].op else {
+                    continue;
+                };
+                if args.len() != 4 || args[3] != uniform || !name(self, *f).starts_with("createHandleFromHeap") {
+                    continue;
+                }
+                let index_elsewhere = matches!(args[1], V::Inst(j) if block_of[j as usize] != b);
+                // The handle's readers, and the readers of its annotations.
+                let elsewhere = |h: u32| read_in.get(&h).is_some_and(|bs| bs.iter().any(|&x| x != b));
+                let read_elsewhere = elsewhere(c)
+                    || read_in.get(&c).is_some_and(|_| {
+                        blk.body.iter().any(|&a| {
+                            matches!(&self.insts[a as usize].op, Op::Call(fa, aa)
+                                if aa.get(1) == Some(&V::Inst(c)) && name(self, *fa).starts_with("annotateHandle"))
+                                && elsewhere(a)
+                        })
+                    });
+                if index_elsewhere || read_elsewhere {
+                    marked.push(c);
+                }
+            }
+        }
+        for &c in &marked {
+            if let Op::Call(_, args) = &mut self.insts[c as usize].op {
+                args[3] = non_uniform;
+            }
+        }
+        marked.into_iter().collect()
     }
 
     /// Per function: what a call of it does.

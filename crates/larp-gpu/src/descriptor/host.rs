@@ -498,6 +498,8 @@ impl HostHeap {
         }
         tracing::debug!(ms = started.elapsed().as_millis(), "host descriptor heap: its slots made null");
         if !sampler {
+            // Who writes each slot, for a dump at a removal (`crate::slotlog`).
+            crate::slotlog::heap(&h.heap, h.cpu, h.step, size);
             let shifts = h.shifts.as_ref().map(|s| s.2.clone());
             super::stage::use_region(&h.heap, h.cpu, h.step, dynamic_base + SINGLES, STAGED, shifts);
             #[cfg(feature = "diagnostics")]

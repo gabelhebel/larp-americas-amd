@@ -25,6 +25,7 @@ pub(crate) use on::{WHAT, gone, heap, line, listed, stale_any};
 /// of no host object (a null view, a constant view, a structure's).
 #[inline]
 pub(crate) fn wrote(at: D3D12_CPU_DESCRIPTOR_HANDLE, object: Option<&ID3D12Resource>, by: &'static str) {
+    crate::slotlog::wrote(at.ptr, object, by);
     #[cfg(feature = "diagnostics")]
     on::wrote(at.ptr, object, by);
     #[cfg(not(feature = "diagnostics"))]

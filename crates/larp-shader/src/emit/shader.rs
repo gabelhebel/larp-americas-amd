@@ -765,10 +765,17 @@ impl Shader {
                 }
             }
         }
-        // After the clean-up, which would make the handles one again
-        // (`own_measure_handles`: AMD's compiler faults on a view measured and read through
-        // one handle).
-        self.m.own_measure_handles();
+        // After the clean-up, which makes handles and list reads cross blocks
+        // (`handles_across_blocks_non_uniform`: AMD's compiler takes such an index from a lane
+        // that never computed it).
+        let crossed = self.m.handles_across_blocks_non_uniform();
+        // After the clean-up too, which would make the handles one again, and after the
+        // marks, which it keeps apart from the measures' handles (`own_measure_handles`:
+        // AMD's compiler faults on a view measured and read through one handle).
+        if self.m.own_measure_handles(&crossed) {
+            // (its measures take their index through `waveReadLaneFirst`)
+            self.flags |= flags::WAVE_OPS;
+        }
         let mut resources = None;
         let mut bindings = Vec::new();
         let i32c = |s: &mut Self, v: u32| {

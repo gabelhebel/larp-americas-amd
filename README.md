@@ -152,8 +152,8 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
   entries (NVIDIA). AMD uses 2^21 entries, so they read the wrong views (shadows and lighting broken).
   The build now also compiles them for the large heap (`target\shader-replace\views-2097152\`), and
   larp picks the right version by itself. No view of the game is lost.
-- **No skipped shaders.** A crash in the AMD shader compiler is avoided in the translation (a view
-  that is both measured and read through the same handle). Shaders that were not translated at all
+- **No skipped shaders.** Crashes in the AMD shader compiler are avoided in the translation (see
+  below). Shaders that were not translated at all
   before work now too (f16 wave sums over incomplete waves, which hung the GPU when the 3D world
   started; lane masks in loops of the water volumetrics).
 - **Starts at 1080p** without an assert, and the real monitor resolution is reported to the game.
@@ -162,10 +162,17 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
   below 4K (lay the interface out at 4K and scale it down) and enlarges the memory area of the screen
   targets to match. No start option needed: just choose the resolution in `settings.ini` (or F10).
   The log then shows `interface output 1920x1080: laid out at 3840x2160 and scaled`.
-- **No more GPU crash after longer play** (`device removed`, 0x887A0006, after 10 to 35 minutes).
-  Free slots in the descriptor heap still pointed at textures that had already been destroyed. When a
-  shader read there with a bad index, the GPU touched freed memory (harmless on the console). larp now
-  clears such slots before handing them out again.
+- **No more GPU crash after longer play** (`device removed`, 0x887A0006, a page fault after 10 to 50
+  minutes). The cause is a bug in AMD's shader compiler: where one view handle serves several blocks of
+  a shader and its first block lies in a branch that only some lanes take, the compiler takes the
+  view's heap index from a lane that never computed it. The shader then reads a wrong view or one past
+  the heap. larp now marks such handles non-uniform, so the index is taken where the view is used
+  (checked offline with AMD's own compiler: 31 such places in the shader of the crash, 0 now). On top
+  of that larp clears free descriptor slots and binds zeros for root views without a copy, so a stray
+  read finds nothing harmful.
+- **No crash while compiling the pipelines.** A view that is both measured and read gets a measuring
+  handle of its own, made in a way AMD's compiler neither merges with the read nor trips over (every
+  one of the game's 19,066 shaders was compiled with the AMD driver without a crash).
 
 ## If something does not work
 
@@ -183,6 +190,7 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
 | `none compiled for this host's view heap` | Build again, which creates `views-2097152`. |
 | World very dark | Check that the log shows `folder read ... views-2097152`. |
 | Stutters while playing | New pipelines are being built. Gets less with every start. |
+| The game closes while `Compiling pipelines` is shown | The AMD shader compiler crashed. `logs\pipeline-crash.txt` names the shaders of that pipeline: report them. |
 | The game crashes (`device removed`) | Use `Start-Diagnostics.cmd` and play until the crash: it turns on the GPU breadcrumbs (DRED) and writes the whole log to `logs\`. The log shows which draw call was stuck. |
 
 The shader and pipeline cache is under `%LOCALAPPDATA%\larp\cache`. Deleting it is fine; everything

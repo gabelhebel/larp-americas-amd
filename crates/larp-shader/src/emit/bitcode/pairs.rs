@@ -444,7 +444,7 @@ impl Module {
     }
 
     /// The declaration of `dx.op.<name>` returning `ret` for `params` after the code.
-    fn dx_func(&mut self, name: &str, attr: Attr, ret: Ty, params: &[Ty]) -> u32 {
+    pub(super) fn dx_func(&mut self, name: &str, attr: Attr, ret: Ty, params: &[Ty]) -> u32 {
         let i32t = self.int(32);
         let mut all = vec![i32t];
         all.extend_from_slice(params);
