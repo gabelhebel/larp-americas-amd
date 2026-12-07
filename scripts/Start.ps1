@@ -24,6 +24,7 @@ if ($missing) {
 
 Write-Host ""
 Write-Host "Starting Americas from $game" -ForegroundColor Green
+Set-PlayerOptions
 Write-Host "At the start screen the game waits until all shaders are prepared (see README.md)."
 Write-Host "This window shows the log; it closes with the game."
 Write-Host ""

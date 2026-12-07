@@ -1417,7 +1417,8 @@ pub(crate) extern "system" fn create_placed_srv(
     handle: u64,
 ) {
     let _zone = larp_tracy::zone_fine!("views: the title creates a view");
-    if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
+    if let (Some(mut resource), Some(mut desc)) = (words(resource), words(desc)) {
+        clear_unread_words(false, &mut resource, &mut desc);
         // A mip handle where the address was: the view of the handle's
         // texture (`crate::mips`; the title's view writers call it directly).
         if crate::mips::is_handle(u64::from(desc[10]) | u64::from(desc[11]) << 32) {
@@ -1505,9 +1506,39 @@ pub(crate) extern "system" fn create_placed_uav(
     handle: u64,
 ) {
     let _zone = larp_tracy::zone_fine!("views: the title creates a view");
-    if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
+    if let (Some(mut resource), Some(mut desc)) = (words(resource), words(desc)) {
+        clear_unread_words(true, &mut resource, &mut desc);
         placed_record(handle, View::Placed(true, resource, desc));
     }
+}
+
+/// Zeroes the words of a placed buffer view (`unordered`: an unordered
+/// access one) that nothing reads: the padding of the resource description
+/// (words 1 and 13, as [`crate::resource::placed_desc_key`] has them) and
+/// of the view description's buffer layout (a shader view's words 3 and 9,
+/// an unordered one's word 9), and the console's words after the address
+/// (12 to 15). The title leaves what its stack held there: in one session
+/// 484,076 of 625,559 buffer views sampled differed only so, every one a
+/// shape of its own ([`Views::shape`]). The 2^22 shapes were full after
+/// some 13 minutes of play; from then on every view of placed memory was
+/// an entry of the table, kept for the run (some 6,000 a second: 1.1 GB of
+/// table after 25 minutes, copied whole under the lock at each growth, and
+/// as much again in its index), until the process paged and stuttered.
+/// With these words zeroed the sample held 19,163 shapes. A view of a
+/// texture is left as it is (its shapes are as many as the title's kinds
+/// of textures; word 9 is a texture view's).
+fn clear_unread_words(unordered: bool, resource: &mut [u32; 14], desc: &mut [u32; 16]) {
+    const BUFFER: u32 = 1;
+    if resource[0] != BUFFER || desc[1] != BUFFER {
+        return;
+    }
+    resource[1] = 0;
+    resource[13] = 0;
+    if !unordered {
+        desc[3] = 0;
+    }
+    desc[9] = 0;
+    desc[12..].fill(0);
 }
 
 /// [`record`] of a view of placed memory: a view of per-frame memory has

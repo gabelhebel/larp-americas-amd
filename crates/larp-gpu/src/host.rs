@@ -13176,6 +13176,24 @@ pub(crate) fn transition(
     }
 }
 
+/// What the input side (`larp-hle` gameinput's mouse and keyboard) does
+/// with a window message: `Some(result)` when it handled it (the procedure
+/// returns that), `None` to go on.
+pub type WindowInput = fn(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize>;
+
+static WINDOW_INPUT: std::sync::OnceLock<WindowInput> = std::sync::OnceLock::new();
+
+/// Sets the input side's handler of window messages, once.
+pub fn on_window_input(f: WindowInput) {
+    let _ = WINDOW_INPUT.set(f);
+}
+
+/// For the procedure of a window (the title's, through `larp-hle`, or
+/// ours), after [`alt_enter`]: what the input side made of `message`.
+pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
+    WINDOW_INPUT.get().and_then(|f| f(hwnd, message, wparam, lparam))
+}
+
 /// A window of the given client size, owned by its own message thread.
 fn window(width: u32, height: u32) -> windows::core::Result<HWND> {
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -13204,6 +13222,9 @@ extern "system" fn window_proc(
 ) -> LRESULT {
     if alt_enter(hwnd.0, message, wparam.0, lparam.0) {
         return LRESULT(0);
+    }
+    if let Some(handled) = window_input(hwnd.0, message, wparam.0, lparam.0) {
+        return LRESULT(handled);
     }
     // SAFETY: the default handling for our window.
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }

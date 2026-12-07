@@ -100,7 +100,40 @@ A / Enter. Every start gets smoother.
 
 - Xbox controller (XInput): just plug it in.
 - DualShock/DualSense: put `SDL3.dll` beside `target\release\larp.exe`.
-- Keyboard (when there is no controller):
+- Several controllers or controller-like devices at once (for example a pad plus a wheel or a
+  virtual pad from a tool) are all recognized; the game sees them as one pad.
+- **Mouse and keyboard** (on while `bindings.ini` is in the project folder): the mouse aims 1:1 in
+  the world (the cursor is hidden and held in the window), and on the pause menu and the map the
+  cursor shows and points (a drag pans the map, the wheel zooms). Keys and mouse buttons are set in
+  `bindings.ini`; the file explains every entry. The defaults:
+
+  | Key / button | Function |
+  |---|---|
+  | W A S D | move (left stick) |
+  | Mouse | look / aim |
+  | Left / right mouse button | RT / LT (shoot / aim) |
+  | Space or Enter | A (jump) |
+  | Left Ctrl or Backspace | B (crouch) |
+  | C | D-pad down, then X 0.5 s later (change camera, on foot and driving) |
+  | R | X (reload) |
+  | F | Y |
+  | Tab / Q | LB / RB |
+  | Shift | press left stick (sprint) |
+  | Middle mouse button | press right stick |
+  | Esc / V | Menu / View |
+  | Arrow keys | D-pad |
+
+  At the wheel of a car, bike or boat the keys change by themselves: W is gas, S brakes and
+  reverses, Space is the handbrake, the left mouse button shoots (RB) and the right one does
+  nothing. On foot, as a passenger and in a plane or helicopter they stay as above.
+
+  Mouse speed: `LookSpeed` (turning the camera) and `AimSpeed` (while the right mouse button is
+  held) in `bindings.ini`, 1.0 = normal, 2.0 = twice as fast. Both can be changed while the game
+  runs: in the F10 menu on its page "Mouse & keys" (which also lists the keys), or by saving
+  the file (they apply within a second).
+
+  A controller works at the same time. Rename or delete `bindings.ini` to turn mouse and keyboard
+  off; the keyboard then has these fixed keys while no controller is used:
 
   | Key | Function |
   |---|---|
@@ -113,6 +146,13 @@ A / Enter. Every start gets smoother.
   | Arrow keys | D-pad |
   | Esc / Tab | Menu / View |
   | F / H | press left / right stick |
+
+### Add-ons you own
+
+Add-ons you bought on your Xbox account (the Ultimate Edition Upgrade, the Vice City Pack) are
+recognized when their store ids are listed in `owned-add-ons.txt` in the project folder, one a line
+(the file has the Ultimate Edition Upgrade's id ready to un-comment). The log lists every id the game
+asks for (`store: durable licence asked`). Only list add-ons you own.
 
 ### Settings
 
@@ -144,6 +184,14 @@ A / Enter. Every start gets smoother.
     generation.
   - Other FidelityFX DLLs: set `LARP_FSR_PATH` to their folder.
 
+## New in this version (from larp V2)
+
+- **Mouse and keyboard** with 1:1 aiming and a mouse cursor on menus and the map (ported by larp V2
+  from [Darner](https://git.gtahub.st/TrustNo1/Darner)), see Controls.
+- **Better controller support:** several controller-like devices at once are all recognized.
+- **Owned add-ons** are recognized, see "Add-ons you own".
+- **Reverb:** interiors, tunnels and similar places were silent before; their reverb is now computed.
+
 ## AMD fixes in this version
 
 This version runs on AMD without the workarounds going around (1M heap, skipped shaders):
@@ -173,6 +221,11 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
 - **No crash while compiling the pipelines.** A view that is both measured and read gets a measuring
   handle of its own, made in a way AMD's compiler neither merges with the read nor trips over (every
   one of the game's 19,066 shaders was compiled with the AMD driver without a crash).
+- **No slowdown over time.** After about 15 minutes of play the game used to get slower and slower,
+  later with stuttering sound: larp's table of views grew by some 2 MB a second (1.1 GB after 25
+  minutes) until Windows had to page. The game leaves random leftover bytes in unused fields of its
+  buffer views, so almost every view looked new to larp and was kept. larp now clears those fields
+  (Direct3D ignores them), which cuts the new entries about 25-fold.
 
 ## If something does not work
 
@@ -203,6 +256,9 @@ is compiled again then (and the first start takes long again).
 - **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (GPL-2.0-only) served as a
   comparison of how the same title behaves under another layer. Fixes it inspired are written anew in
   VIctory's code.
+- **[Darner](https://git.gtahub.st/TrustNo1/Darner)** by TrustNo1 and contributors (GPL-3.0) is the
+  source of the mouse and keyboard support (the bindings, the 1:1 look hook and the map and menu
+  hooks), ported in larp V2; the reverb, add-on and controller changes are larp V2's.
 - **AMD FidelityFX SDK** (FSR, frame generation) and **Microsoft DirectX 12 Agility SDK**: the makers'
   runtime DLLs, unchanged, see below.
 

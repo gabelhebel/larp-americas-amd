@@ -1,0 +1,10 @@
+# Add-ons you bought on your own Xbox account, one store id a line. Only the add-ons listed here
+# are treated as owned (remove the # in front of a line to use it). Takes effect at the next start.
+#
+# The log lists every add-on id the game asks for: lines "store: durable licence asked".
+#
+# Ultimate Edition Upgrade:
+# 9PN4LLBR8RCH
+#
+# The only other add-on id the game asks for (most likely the Vice City Pack):
+# 9PLVSSH8849X

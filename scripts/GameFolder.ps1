@@ -101,3 +101,27 @@ function New-DesktopShortcut([string]$GameFolder) {
     $shortcut.Save()
     return $link
 }
+
+# Mouse and keyboard, and the add-ons the user owns, for the game started next (Start.ps1,
+# Diagnostics.ps1). A variable already set in the environment is kept.
+# - bindings.ini in the project folder: mouse and keyboard on, as the file binds them
+#   (LARP_MNK_BINDINGS). Without the file (renamed or deleted): off, the keyboard has its fixed keys.
+# - owned-add-ons.txt in the project folder: the store ids of the add-ons bought on the user's
+#   account, one a line (LARP_OWNED). Only those get a valid licence.
+function Set-PlayerOptions {
+    $bindings = Join-Path $script:Project "bindings.ini"
+    if (-not $env:LARP_MNK_BINDINGS -and (Test-Path -LiteralPath $bindings)) {
+        $env:LARP_MNK_BINDINGS = $bindings
+    }
+    if ($env:LARP_MNK_BINDINGS) {
+        Write-Host "Mouse and keyboard: on ($env:LARP_MNK_BINDINGS)"
+    } else {
+        Write-Host "Mouse and keyboard: off (no bindings.ini)"
+    }
+    $addOns = Join-Path $script:Project "owned-add-ons.txt"
+    if (-not $env:LARP_OWNED -and (Test-Path -LiteralPath $addOns)) {
+        $ids = @(Get-Content -LiteralPath $addOns | ForEach-Object { ($_ -split '#')[0].Trim() } | Where-Object { $_ })
+        if ($ids.Count -gt 0) { $env:LARP_OWNED = $ids -join "," }
+    }
+    if ($env:LARP_OWNED) { Write-Host "Owned add-ons: $env:LARP_OWNED" }
+}

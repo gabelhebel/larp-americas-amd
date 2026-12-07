@@ -20,6 +20,7 @@ New-Item -ItemType Directory -Force $folder | Out-Null
 $name = "larp-" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss")
 $log = Join-Path $folder "$name.log"
 $out = Join-Path $folder "$name.out.log"
+Set-PlayerOptions
 $env:LARP_D3D12_DRED = "1"
 if (-not $env:LARP_LOG) { $env:LARP_LOG = "info" }
 
