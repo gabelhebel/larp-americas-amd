@@ -5,8 +5,10 @@ without a crash, without slowdown and without skipped shaders.
 **The best mouse & keyboard implementation** – 1:1 aiming, real driving on W/S, a mouse cursor on
 menus and the map, and the mouse speed adjustable live in the F10 menu.
 
-A modified version of [VIctory](https://github.com/Marvisak/VIctory): a compatibility layer that runs
-an Xbox Series title directly on Windows, from files you bring yourself.
+Based on **larp** by CNF, which is itself a modified version of
+[VIctory](https://github.com/Marvisak/VIctory): a compatibility layer that runs an Xbox Series title
+directly on Windows, from files you bring yourself. This build adds the AMD fixes, the larp V2
+features and the mouse and keyboard controls described below.
 
 ## Who is this for?
 
@@ -202,14 +204,17 @@ is compiled again then (and the first start takes long again).
 
 ## Credits
 
-- **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and contributors is the basis of
-  everything here (GPL-3.0-or-later, as is this version).
+- **larp** by CNF is the direct base of this build: the layer itself, and in its V2 the mouse and
+  keyboard port, the reverb, the add-on and the controller changes (GPL-3.0-or-later, as is this
+  version).
+- **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and contributors is the base larp
+  itself is built on (GPL-3.0-or-later).
 - **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (GPL-2.0-only) served as a
   comparison of how the same title behaves under another layer. Fixes it inspired are written anew in
   VIctory's code.
 - **[Darner](https://git.gtahub.st/TrustNo1/Darner)** by TrustNo1 and contributors (GPL-3.0) is the
   source of the mouse and keyboard support (the bindings, the 1:1 look hook and the map and menu
-  hooks), ported in larp V2; the reverb, add-on and controller changes are larp V2's.
+  hooks, ported in larp V2) and of the driver-seat detection this build uses for driving with W/S.
 - **AMD FidelityFX SDK** (FSR, frame generation) and **Microsoft DirectX 12 Agility SDK**: the makers'
   runtime DLLs, unchanged, see below.
 
