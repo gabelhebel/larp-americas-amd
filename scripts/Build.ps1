@@ -110,6 +110,6 @@ if ($create) {
 }
 
 Write-Host ""
-Write-Host "Done. Start with Americas.exe, Start.cmd or the shortcut." -ForegroundColor Green
+Write-Host "Done. Start with Start.cmd or the shortcut." -ForegroundColor Green
 Write-Host "The first start takes long: the graphics driver compiles the shaders. See README.md."
 exit 0

@@ -1,102 +1,45 @@
-# larp – Americas on the PC
+# larp – Americas on the PC · AMD build
+
+**The most stable AMD build** – built and tested for the **AMD Radeon RX 9070 XT**, hours of play
+without a crash, without slowdown and without skipped shaders.
+**The best mouse & keyboard implementation** – 1:1 aiming, real driving on W/S, a mouse cursor on
+menus and the map, and the mouse speed adjustable live in the F10 menu.
 
 A modified version of [VIctory](https://github.com/Marvisak/VIctory): a compatibility layer that runs
 an Xbox Series title directly on Windows, from files you bring yourself.
 
-**No game files, no game code and no assets are included here.** You need your own copy of the game
-(title `7952987A`, version 1.0.2.1, `game_scarlett_master.exe` with its folder). This project has
-nothing to do with the game's developer or publisher.
+## Who is this for?
 
-## What you need
+- **AMD Radeon users, above all the RX 9070 XT.** This build is made and tested on an RX 9070 XT
+  with a current Adrenalin driver. Other RX 9000 / RX 7000 cards should work but are not tested.
+  NVIDIA cards are not supported by this build.
+- Windows 10 or 11, 64-bit, and several GB free on drive C: for the shader cache.
+- **Your own copy of the game** (title `7952987A`, version 1.0.2.1, the folder with
+  `game_scarlett_master.exe`). **No game files, no game code and no assets are included here.**
+  This project has nothing to do with the game's developer or publisher.
 
-- Windows 10 or 11, 64-bit
-- A DirectX 12 graphics card with ray tracing (tier 1.1): AMD RX 7000/9000 or NVIDIA RTX.
-  Tested on an AMD RX 9070 XT.
-- An Xbox controller is recommended. The keyboard works too (see below).
-- Plenty of free space for the shader cache (several GB under `%LOCALAPPDATA%\larp`).
+## Play (nothing to build)
 
-## Quick start
+1. Download **`larp-americas-amd-play.zip`** from the
+   [latest release](https://github.com/gabelhebel/larp-americas-amd/releases/latest).
+2. Unpack the **whole** ZIP, for example to `C:\larp`.
+3. Double-click **`Start.cmd`**.
+4. The first time it asks for your game folder (the folder with `game_scarlett_master.exe`): paste
+   the path and press Enter. It is remembered. To change it later: double-click
+   **`Change-Game-Folder.cmd`**.
+5. Play. The very first start compiles the shaders: the start screen waits a few minutes, then press
+   A / Enter.
 
-1. Unpack the ZIP, for example to `C:\larp` (a path without special characters is safest).
-2. Double-click **`Build.cmd`**. It first checks that all tools are there and installs missing ones
-   if you agree. Then it asks for your game folder and builds.
-3. Double-click **`Americas.exe`** (or `Start.cmd`, or the desktop shortcut `Build.cmd` can create).
-   It uses the remembered game folder; change it with `Change-Game-Folder.cmd`.
+## Build it yourself (source)
 
-## Tools (`Build.cmd` checks and installs them)
+1. Download **`larp-americas-amd-source.zip`** from the
+   [latest release](https://github.com/gabelhebel/larp-americas-amd/releases/latest) (or clone this
+   repository) and unpack it.
+2. Double-click **`Build.cmd`**. It checks for Visual Studio 2022 Build Tools (C++) and Rust, offers to
+   install missing ones with `winget`, asks for your game folder and builds (5–15 minutes the first time).
+3. Double-click **`Start.cmd`**.
 
-Building needs:
-
-1. **Visual Studio 2022 Build Tools** with C++ ("Desktop development with C++"). This includes the
-   **Windows SDK**, which brings the shader compiler `dxc.exe`. An existing Visual Studio 2022
-   (e.g. Community) with C++ works too.
-2. **Rust** through rustup. `Build.cmd` then fetches the right Rust version itself.
-
-If something is missing, `Build.cmd` lists it and asks **"Install now? [Y/n]"**:
-
-- **Y (or Enter):** it installs what is missing with `winget`. That needs internet, a few GB of space
-  and time (Visual Studio 10–30 minutes). Windows asks for administrator rights. With Y you accept the
-  licenses of the packages. If an existing Visual Studio only lacks C++, it is added there.
-  `Build.cmd` then carries on building.
-- **N:** it shows what to install by hand (with links) and stops. Then run `Build.cmd` again.
-- Without `winget` (it comes with the "App Installer" from the Microsoft Store) it shows the same steps.
-
-By hand, in a PowerShell:
-
-```powershell
-winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
-
-```powershell
-winget install --id Rustlang.Rustup --exact
-```
-
-If an install does not work at first, a restart of the PC and another try often helps.
-
-## Building: `Build.cmd`
-
-`Build.cmd` does everything in six steps:
-
-1. **Checks the tools** (64-bit Windows, Visual Studio C++, Windows SDK with `dxc.exe`, Rust) and
-   installs missing ones if you agree (see above).
-2. **Asks for your game folder**, the folder that holds `game_scarlett_master.exe`. Type the path,
-   drag the folder in, or press Enter and choose it. A wrong folder is refused. The path is remembered
-   in `game-folder.txt`.
-3. Installs the right Rust version and builds (`cargo build --release -p larp`). The first time this
-   takes 5–15 minutes and needs internet. The replacement shaders from `shaders/replace` are compiled
-   too, for both heap sizes (see "AMD fixes").
-4. Puts the bundled DLLs beside `larp.exe` (their makers allow redistribution; each license lies
-   beside them):
-   - `redist\D3D12\`: `D3D12Core.dll` and `d3d12SDKLayers.dll` (Microsoft DirectX 12 Agility SDK 1.620.2).
-     Without them larp starts with no graphics device (error `0x887E0003`).
-   - `redist\FidelityFX\`: AMD FidelityFX SDK v2.4.0 (FSR 4 / FSR 3.1 and FSR frame generation, signed
-     by AMD).
-5. Checks the result: `larp.exe`, all replacement shaders in both versions, the DLLs.
-6. Asks whether to create a desktop shortcut "Americas (larp)".
-
-## Playing: `Americas.exe` or `Start.cmd`
-
-`Americas.exe` and `Start.cmd` do the same; the exe is just handier (its own icon, can be pinned to
-the taskbar or the Start menu). It has to stay in the project folder. Its source is in
-`scripts\Americas\` (`Build-Americas.ps1` builds it again, only needed after a change).
-
-1. The start uses the remembered game folder (from `Build.cmd`) and does not ask. Only if none is
-   remembered, or there is no `game_scarlett_master.exe` there any more, does it ask once and remember
-   the answer. To change the folder: double-click **`Change-Game-Folder.cmd`**.
-2. It checks that the build is there and starts the game.
-3. The console window shows the log and stays open while the game runs. If larp ends with an error,
-   it stays open so you can read the message.
-
-With several graphics cards installed, larp takes the first one Windows reports: usually the one the
-main monitor is connected to.
-
-**The first start takes long.** The graphics driver has to compile a great many pipelines (shaders).
-While you play for the first time, new pipelines come along too; that shows as short stutters. larp
-remembers all pipelines and builds them at the start screen on later starts. The game waits there
-until everything is ready (about 5 minutes for us) and only then reacts to input. Then continue with
-A / Enter. Every start gets smoother.
-
-### Controls
+## Controls
 
 - Xbox controller (XInput): just plug it in.
 - DualShock/DualSense: put `SDL3.dll` beside `target\release\larp.exe`.
@@ -147,14 +90,14 @@ A / Enter. Every start gets smoother.
   | Esc / Tab | Menu / View |
   | F / H | press left / right stick |
 
-### Add-ons you own
+## Add-ons you own
 
 Add-ons you bought on your Xbox account (the Ultimate Edition Upgrade, the Vice City Pack) are
 recognized when their store ids are listed in `owned-add-ons.txt` in the project folder, one a line
-(the file has the Ultimate Edition Upgrade's id ready to un-comment). The log lists every id the game
+(both ids the game asks for are in the file: remove the `#` in front of the ones you own). The log lists every id the game
 asks for (`store: durable licence asked`). Only list add-ons you own.
 
-### Settings
+## Settings
 
 - **F10** opens the menu over the game (resolution, frame rate, upscaler, frame generation and more).
 - The values are in `%LOCALAPPDATA%\larp\data\7952987A\settings.ini`. Every option is explained there.
@@ -183,6 +126,14 @@ asks for (`store: durable licence asked`). Only list add-ons you own.
     ultra performance). `upscaler = off` uses the game's own upscaler, but then there is no frame
     generation.
   - Other FidelityFX DLLs: set `LARP_FSR_PATH` to their folder.
+
+## Playing notes
+
+- The console window beside the game shows the log and closes with the game. If larp ends with an
+  error, it stays open so you can read the message.
+- New pipelines (shaders) still come along during the first hours of play, which shows as short
+  stutters. larp remembers them and builds them at the start screen on later starts.
+- With several graphics cards, larp takes the one the main monitor is connected to.
 
 ## New in this version (from larp V2)
 
@@ -233,8 +184,8 @@ This version runs on AMD without the workarounds going around (1M heap, skipped 
 |---|---|
 | `Still missing to build: ...` | Let it install with Y, or install by hand following the steps shown, then run `Build.cmd` again. |
 | `Not everything could be installed` | Restart the PC, run `Build.cmd` again; otherwise install by hand. |
-| `MISSING: target\release\...` when starting | Run `Build.cmd` first. |
-| "Windows protected your PC" on `Americas.exe` | Run `Build.cmd` first (it removes the download mark from the project's files), or "More info → Run anyway". |
+| `MISSING: target\release\...` when starting | Play ZIP: unpack the whole ZIP again. Source: run `Build.cmd` first. |
+| "Windows protected your PC" | Before unpacking: right-click the ZIP → Properties → tick "Unblock", then unpack again. Or "More info → Run anyway". |
 | `There is no game_scarlett_master.exe in '...'` | Give the folder that holds this file directly. |
 | `The build failed` | Read the messages above it; usually a tool or the internet connection is missing. |
 | `0x887E0003` | The D3D12 DLLs are missing: run `Build.cmd` again (it copies them from `redist\D3D12`). |

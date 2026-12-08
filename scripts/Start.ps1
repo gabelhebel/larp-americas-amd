@@ -1,6 +1,6 @@
 # Starts the game through larp with the remembered game folder (game-folder.txt, from Build.cmd or the
 # first start); it asks only when none is remembered or it is no longer right, or with -New.
-# Run through Start.cmd or Americas.exe in the project folder (Start.cmd -New: choose the folder again).
+# Run through Start.cmd in the project folder (Start.cmd -New: choose the folder again).
 param([string]$GameFolder, [switch]$New)
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "GameFolder.ps1")
